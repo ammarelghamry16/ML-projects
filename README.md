@@ -1,146 +1,66 @@
-### Laptop Price Prediction – ML Project
+# Laptop Price Prediction
 
----
+Predicting a laptop's price from its specifications (CPU, RAM, storage, screen, GPU, brand…) with classical machine learning. The project covers the full workflow: cleaning messy text columns, engineering useful features, comparing six regression models with cross-validation, and producing a submission file.
 
-### Overview
+![Model comparison](images/model_comparison.png)
 
-This project builds and compares several regression models to predict laptop prices based on their specifications.  
-The main work is implemented in the notebook `laptop_price_ml.ipynb`.
+## Results
 
-The workflow includes:
+All models were evaluated with **5-fold cross-validation** on the training data. The target is `log(price)`, because prices are skewed: a few very expensive laptops would otherwise dominate the error.
 
-- **Data loading and cleaning**
-- **Feature engineering and encoding**
-- **Baseline linear regression**
-- **Polynomial regression with degree search**
-- **Regularized models**: Ridge, Lasso, Elastic Net
-- **Regression trees**
-- **K-fold cross‑validation and model comparison**
-- **Hyperparameter tuning** with `GridSearchCV` / `RandomizedSearchCV`
-- **Learning curve / epoch-wise loss** using `SGDRegressor`
+| Model | Mean R² | Notes |
+|---|---|---|
+| **Polynomial regression (degree 2)** | **0.865** | Best score. Degrees 3–5 overfit badly (R² drops to 0.46 and below). |
+| Lasso | 0.851 | Alpha tuned with GridSearchCV |
+| Ridge | 0.851 | Alpha tuned with GridSearchCV (best α = 0.1), used for the submission |
+| Linear regression | 0.851 | Baseline |
+| Elastic Net | 0.849 | |
+| Decision tree (depth 7) | 0.837 | Depth searched from 2 to 7 |
 
----
+**R²** shows how much of the price variation the model explains: 1.0 is perfect, 0 is no better than always guessing the average. An R² of 0.85–0.87 means the specs explain most of what drives a laptop's price.
 
-### Data
+## Feature engineering
 
-- **Training data**: tabular laptop dataset (loaded in the notebook)
-- **Test data**: `test_data.csv`
-- **Target variable**: `Price` (continuous)
-- **Identifier**: `id`  
-  - Kept in `df_test` for submission
-  - Dropped from feature matrices (`X`, `X_train`, `X_val`, `X_test`)
+The raw data stores much of its information as text, for example `"IPS Panel Full HD / Touchscreen 1920x1080"` or `"256GB SSD + 1TB HDD"`. Turning that text into useful numbers was most of the work:
 
-Example engineered / processed features:
+| New feature | Built from | How |
+|---|---|---|
+| `Touchscreen`, `Ips` | Screen description | 1 if the text contains "Touchscreen" / "IPS", else 0 |
+| `ppi` (pixels per inch) | Resolution + screen size | √(width² + height²) ÷ inches, which replaces 3 weaker columns |
+| `SSD`, `HDD` (GB) | Memory text | Parsed combined drives like "256GB SSD + 1TB HDD" into separate numeric columns |
+| `CPU_Tier` (1–4) | CPU model name | Grouped hundreds of CPU names into Low / Mid / High / Very high |
+| `GPU_Tier` | GPU model name | Integrated → entry → mid → high-end dedicated GPU |
+| `OS` | Operating system | Merged versions into Windows / Mac / Other |
 
-- `CPU_Frequency (GHz)`
-- `RAM (GB)`
-- `Weight (kg)`
-- `ppi` (pixels per inch, derived)
-- `HDD`, `SSD`
-- One‑hot encoded columns for brand, CPU family, and operating system
+I also removed `ppi` outliers using the IQR method and one-hot encoded the remaining categorical columns (brand, type, OS).
 
----
+<p>
+  <img src="images/price_distribution_log.png" width="45%" alt="Distribution of log price">
+  <img src="images/correlation_heatmap.png" width="50%" alt="Correlation heatmap">
+</p>
 
-### Environment & Dependencies
+## Training behaviour
 
-Recommended (Python 3.10+):
+To check that the model was learning steadily without overfitting, I trained an `SGDRegressor` epoch by epoch and tracked the training and validation error:
+
+![SGD loss curve](images/sgd_loss_curve.png)
+
+## Tools
+
+Python · pandas · NumPy · scikit-learn (Pipeline, ColumnTransformer, GridSearchCV, KFold) · matplotlib · seaborn
+
+## Files
+
+| File | Contents |
+|---|---|
+| `laptop_price_ml.ipynb` | Full notebook: cleaning, feature engineering, EDA, models, submission |
+| `Edited_laptop_price_ml.ipynb` | Annotated version with notes on each step |
+| `train_data.csv`, `test_data.csv` | Kaggle competition data |
+| `submission.csv` | Predicted prices for the test set |
+
+## Run it
 
 ```bash
-pip install numpy pandas scikit-learn matplotlib seaborn
+pip install pandas numpy scikit-learn matplotlib seaborn jupyter
+jupyter notebook laptop_price_ml.ipynb
 ```
-
-Key libraries:
-
-- `pandas`, `numpy` – data manipulation
-- `matplotlib`, `seaborn` – visualizations
-- `scikit-learn`
-  - Models: `LinearRegression`, `Ridge`, `Lasso`, `ElasticNet`, `DecisionTreeRegressor`, `SGDRegressor`
-  - Tools: `train_test_split`, `KFold`, `cross_val_score`, `GridSearchCV`, `RandomizedSearchCV`,
-    `PolynomialFeatures`, `StandardScaler`, `Pipeline`, `learning_curve`
-  - Metrics: `r2_score`, `mean_squared_error`, `mean_absolute_error`
-
----
-
-### Notebook Structure (`laptop_price_ml.ipynb`)
-
-1. **Imports & Data Loading**
-2. **EDA and Preprocessing**
-   - Handling missing values
-   - Creating derived features (e.g., `ppi`)
-   - One‑hot encoding categorical variables
-3. **Train / Validation Split**
-   - `X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=0.2, random_state=42)`
-4. **Baseline Linear Regression**
-   - Fit on `X_train`, evaluate on `X_val`
-   - Compute R², MSE, MAE for train and validation
-5. **Polynomial Regression**
-   - Loop over polynomial degrees (e.g., 2–5)
-   - Optionally evaluate with K‑fold cross‑validation
-6. **Regularized Models**
-   - Ridge, Lasso, Elastic Net
-   - Each evaluated with **5-fold cross‑validation** (R², MSE, MAE)
-7. **Tree‑based Regression**
-   - Regression trees with K‑fold evaluation
-8. **Model Selection & Fine‑Tuning**
-   - Use `RandomizedSearchCV` / `GridSearchCV` on the best family (e.g., Ridge or Lasso)
-   - Models wrapped in a `Pipeline(StandardScaler() -> Model)` to ensure proper scaling
-9. **Final Model & Submission**
-   - Refit `best_model` on all `X, y`
-   - Build `X_test` aligned with `X.columns`
-   - Predict on `X_test`
-   - Attach predictions to `df_test` and save a submission CSV (e.g., `submission_full.csv`)
-10. **Learning Curve / Epoch‑wise Loss**
-    - `Pipeline(StandardScaler() -> SGDRegressor)` trained for multiple epochs
-    - Plot **train** and **validation** MSE vs **epoch** to visualize convergence and generalization
-
----
-
-### Running the Project
-
-1. Open the project in your IDE / Jupyter environment.
-2. Ensure the training and test CSV files are in the project directory.
-3. Open `laptop_price_ml.ipynb`.
-4. Run cells from top to bottom:
-   - Preprocessing → Model training → Evaluation → Fine‑tuning → Final predictions.
-5. Locate the submission cell:
-   - It creates a CSV with `id` and the predicted price column ready for upload.
-
----
-
-### Evaluation Metrics
-
-For each model, the notebook typically reports:
-
-- **R² (coefficient of determination)** – goodness of fit
-- **MSE (Mean Squared Error)** – squared loss
-- **MAE (Mean Absolute Error)** – absolute loss
-
-Metrics are calculated for:
-
-- Train / validation split
-- K‑fold cross‑validation (mean and per‑fold scores)
-
----
-
-### Learning Curve Requirement
-
-To meet the project requirement of plotting the loss function over epochs:
-
-- A ridge‑like model is implemented via `SGDRegressor` with:
-  - `loss="squared_error"`, `penalty="l2"`
-  - `max_iter=1` and `warm_start=True`
-- In a loop over epochs:
-  - Fit one epoch at a time
-  - Compute train and validation MSE each epoch
-  - Plot both curves against epoch count
-
-This shows how the model’s training and validation loss evolve as learning proceeds.
-
----
-
-### Possible Extensions
-
-- Add more advanced models (Random Forests, Gradient Boosting, XGBoost).
--.Perform feature selection and outlier analysis for robustness.
-- Package preprocessing and the final model into a reusable module or API.
-
